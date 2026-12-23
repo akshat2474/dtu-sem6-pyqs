@@ -1,59 +1,38 @@
 :root {
-  color-scheme: dark;
-
-  --display: 'Cabinet Grotesk', 'Satoshi', -apple-system, BlinkMacSystemFont, sans-serif;
-  --body: 'Satoshi', -apple-system, BlinkMacSystemFont, sans-serif;
+  --serif: 'Newsreader', Georgia, serif;
+  --sans: 'Schibsted Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
   --mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 
-  /* Warm-black obsidian palette (ui.anants.studio + claudefm.anants.studio) */
-  --bg: #050505;
-  --bg-top: #0a0a09;
-  --bg-bottom: #030303;
-  --panel: #0d0d0c;
-  --panel-high: #141412;
-  --panel-active: #181816;
-  --panel-soft: #090908;
-  --line: rgba(255, 255, 255, 0.08);
-  --line-strong: rgba(255, 255, 255, 0.17);
-  --bevel: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  /* Allot x Tide 5-act atmospheric color system */
+  --sky-base: #6e80df;
+  --espresso: #151111;
+  --espresso-chip: #292120;
+  --obsidian: #0a0a0c;
+  --obsidian-card: #121215;
+  --obsidian-card-hover: #18181c;
+  --obsidian-stage: #1a1a1f;
+  --obsidian-line: rgba(255, 255, 255, 0.09);
+  --obsidian-line-strong: rgba(255, 255, 255, 0.18);
 
-  --text: #f5f2eb;
-  --muted: #aaa59c;
-  --faint: #77716a;
-  --accent: #f08a69;
-  --accent-dim: rgba(240, 138, 105, 0.14);
-  --selection-bg: #f08a69;
-  --selection-ink: #050505;
-  --backdrop: rgba(5, 5, 5, 0.82);
+  --cream: #fff9ee;
+  --cream-card: #f3ecdf;
+  --cream-card-hover: #eae0ce;
+  --cream-ink: #201515;
+  --cream-muted: #5a4e48;
+  --cream-line: rgba(32, 21, 21, 0.11);
 
-  --radius: 8px;
-  --radius-sm: 6px;
+  --ink-light: #ffffff;
+  --ink-warm: #fff9ee;
+  --ink-soft: rgba(255, 249, 238, 0.72);
+  --ink-faint: rgba(255, 249, 238, 0.48);
+
+  --accent: #ff5a1f;
+  --accent-hover: #ff7542;
+  --accent-dark: #d9480f;
+
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-:root[data-theme='paper'] {
-  color-scheme: light;
-
-  /* Warm editorial book paper (allot.anants.studio + memento warm-paper) */
-  --bg: #fff9ee;
-  --bg-top: #fff9ee;
-  --bg-bottom: #faf2e3;
-  --panel: #f3ecdf;
-  --panel-high: #ebe1cf;
-  --panel-active: #e4d7c1;
-  --panel-soft: #f7f1e5;
-  --line: rgba(32, 21, 21, 0.11);
-  --line-strong: rgba(32, 21, 21, 0.24);
-  --bevel: inset 0 1px 0 rgba(255, 255, 255, 0.5);
-
-  --text: #201515;
-  --muted: #61544d;
-  --faint: #8c7d74;
-  --accent: #d9480f;
-  --accent-dim: rgba(217, 72, 15, 0.1);
-  --selection-bg: #201515;
-  --selection-ink: #fff9ee;
-  --backdrop: rgba(32, 21, 21, 0.56);
+  --dur-fast: 220ms;
+  --dur-mid: 420ms;
 }
 
 *,
@@ -63,9 +42,9 @@
 }
 
 html {
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--body);
+  background: var(--obsidian);
+  color: var(--ink-warm);
+  font-family: var(--sans);
   font-size: 16px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
@@ -82,13 +61,8 @@ html {
 body {
   margin: 0;
   min-height: 100dvh;
-  background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg) 36%, var(--bg-bottom) 100%);
-  color: var(--text);
-}
-
-::selection {
-  background: var(--selection-bg);
-  color: var(--selection-ink);
+  background: var(--obsidian);
+  color: var(--ink-warm);
 }
 
 a {
@@ -107,32 +81,25 @@ input {
   outline-offset: 2px;
 }
 
+::selection {
+  background: var(--accent);
+  color: #ffffff;
+}
+
 .skip-link {
   position: absolute;
   left: -9999px;
   top: 12px;
   z-index: 100;
-  padding: 8px 14px;
-  border-radius: var(--radius-sm);
+  padding: 8px 16px;
+  border-radius: 999px;
   background: var(--accent);
-  color: var(--selection-ink);
-  font-weight: 700;
+  color: #ffffff;
+  font-weight: 600;
 }
 
 .skip-link:focus {
   left: 16px;
-}
-
-.sr-only {
-  position: absolute;
-  overflow: hidden;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  border: 0;
-  margin: -1px;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
 }
 
 .mono {

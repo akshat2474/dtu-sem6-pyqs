@@ -1,14 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ReaderTarget } from '../types';
+import { useEffect, useRef, useState } from 'react';
+import type { ActiveDoc } from './HeroWorkbench';
 import { writeClipboardText } from '../utils/clipboard';
-import { parseOcrBlocks } from '../utils/formatOcrBlocks';
+import { OcrPaneContent } from './OcrPaneContent';
 
 interface ReaderDialogProps {
-  target: ReaderTarget | null;
+  doc: ActiveDoc | null;
+  initialPage: number;
   onClose: () => void;
 }
 
-export function ReaderDialog({ target, onClose }: ReaderDialogProps) {
+export function ReaderDialog({ doc, initialPage, onClose }: ReaderDialogProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [page, setPage] = useState(1);
   const [copyStatus, setCopyStatus] = useState('');
@@ -19,14 +20,14 @@ export function ReaderDialog({ target, onClose }: ReaderDialogProps) {
     const dialog = dialogRef.current;
     if (!dialog) return;
 
-    if (target) {
-      setPage(target.initialPage);
+    if (doc) {
+      setPage(initialPage);
       setCopyStatus('');
       if (!dialog.open) dialog.showModal();
     } else if (dialog.open) {
       dialog.close();
     }
-  }, [target]);
+  }, [doc, initialPage]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -57,17 +58,13 @@ export function ReaderDialog({ target, onClose }: ReaderDialogProps) {
     };
   }, [onClose]);
 
-  const currentOcr = target?.ocrPages.find((p) => p.pageNumber === page) ?? target?.ocrPages[0];
-  const ocrBlocks = useMemo(
-    () => parseOcrBlocks(currentOcr?.text ?? ''),
-    [currentOcr?.text]
-  );
-  const pdfFrameSrc = target ? `${target.pdfUrl}#page=${page}&view=FitH` : '';
+  const currentOcr = doc?.ocrPages.find((p) => p.pageNumber === page) ?? doc?.ocrPages[0];
+  const pdfFrameSrc = doc ? `${doc.pdfUrl}#page=${page}&navpanes=0&view=FitH` : '';
 
   async function handleCopyPage() {
     const ok = await writeClipboardText(currentOcr?.text ?? '');
     if (statusTimer.current) window.clearTimeout(statusTimer.current);
-    let msg = ok ? 'copied' : 'copy failed';
+    let msg = ok ? 'copied' : 'failed';
     if (msg === lastMsg.current) msg += '\u00A0';
     lastMsg.current = msg;
     setCopyStatus(msg);
@@ -76,25 +73,24 @@ export function ReaderDialog({ target, onClose }: ReaderDialogProps) {
 
   return (
     <dialog ref={dialogRef} className="reader-dialog" aria-labelledby="reader-dialog-title">
-      {target && (
+      {doc && (
         <>
-          <div className="reader-header">
-            <div className="reader-title-wrap">
-              <h1 id="reader-dialog-title" className="reader-title">
-                {target.title}
+          <div className="dialog-head">
+            <div>
+              <h1 id="reader-dialog-title" className="dialog-title">
+                {doc.title}
               </h1>
-              <p className="reader-sub">{target.subtitle}</p>
+              <p className="dialog-sub">{doc.subtitle}</p>
             </div>
-
-            <div className="reader-controls">
-              <a className="row-action" href={target.pdfUrl} download={target.downloadName}>
+            <div className="wb-titlebar-actions">
+              <a className="wb-chip-btn" href={doc.pdfUrl} download={doc.downloadName}>
                 download pdf ↗
               </a>
               <button
                 type="button"
-                className="reader-close"
+                className="wb-chip-btn"
                 onClick={() => dialogRef.current?.close()}
-                aria-label="Close reader"
+                aria-label="Close fullscreen reader"
                 autoFocus
               >
                 ×
@@ -102,17 +98,17 @@ export function ReaderDialog({ target, onClose }: ReaderDialogProps) {
             </div>
           </div>
 
-          <div className="reader-body">
-            <div className="reader-pdf-pane">
-              {target.bookmarks.length > 1 && (
-                <div className="reader-bookmarks" aria-label="Jump to exam paper">
-                  {target.bookmarks.map((bm) => {
+          <div className="dialog-body">
+            <div className="wb-pdf-col">
+              {doc.bookmarks.length > 1 && (
+                <div className="wb-bookmarks" aria-label="Jump to exam paper">
+                  {doc.bookmarks.map((bm) => {
                     const active = page >= bm.page && page < bm.page + bm.pageCount;
                     return (
                       <button
                         key={`${bm.label}-${bm.page}`}
                         type="button"
-                        className={`bm-btn${active ? ' active' : ''}`}
+                        className={`bm-tab${active ? ' active' : ''}`}
                         onClick={() => setPage(bm.page)}
                       >
                         {bm.label}
@@ -121,17 +117,12 @@ export function ReaderDialog({ target, onClose }: ReaderDialogProps) {
                   })}
                 </div>
               )}
-              <iframe
-                key={pdfFrameSrc}
-                title={target.title}
-                src={pdfFrameSrc}
-                className="reader-iframe"
-              />
+              <iframe key={pdfFrameSrc} title={doc.title} src={pdfFrameSrc} className="wb-iframe" />
             </div>
 
-            <div className="reader-ocr-pane">
-              <div className="reader-ocr-bar">
-                <div className="page-nav">
+            <div className="wb-ocr-col">
+              <div className="wb-ocr-bar">
+                <div className="page-stepper">
                   <button
                     type="button"
                     className="step-btn"
@@ -142,13 +133,13 @@ export function ReaderDialog({ target, onClose }: ReaderDialogProps) {
                     ←
                   </button>
                   <span>
-                    page {page} / {target.totalPages}
+                    page {page} / {doc.totalPages}
                   </span>
                   <button
                     type="button"
                     className="step-btn"
-                    disabled={page >= target.totalPages}
-                    onClick={() => setPage((p) => Math.min(target.totalPages, p + 1))}
+                    disabled={page >= doc.totalPages}
+                    onClick={() => setPage((p) => Math.min(doc.totalPages, p + 1))}
                     aria-label="Next page"
                   >
                     →
@@ -159,51 +150,13 @@ export function ReaderDialog({ target, onClose }: ReaderDialogProps) {
                   <span className={`copy-status${copyStatus ? ' visible' : ''}`} role="status">
                     {copyStatus}
                   </span>
-                  <button type="button" className="row-action" onClick={handleCopyPage}>
+                  <button type="button" className="wb-chip-btn" onClick={handleCopyPage}>
                     copy page
                   </button>
                 </div>
               </div>
 
-              <div className="reader-ocr-content">
-                <p className="ocr-page-label">
-                  {currentOcr?.label ?? target.title} · selectable ocr text
-                </p>
-                {ocrBlocks.length === 0 ? (
-                  <p className="ocr-para">No OCR text extracted for this page.</p>
-                ) : (
-                  <div className="ocr-blocks">
-                    {ocrBlocks.map((block, bIdx) =>
-                      block.type === 'table' ? (
-                        <div key={bIdx} className="ocr-table-wrap">
-                          <table className="ocr-table">
-                            <thead>
-                              <tr>
-                                {block.headers.map((h, ci) => (
-                                  <th key={ci}>{h}</th>
-                                ))}
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {block.rows.map((r, ri) => (
-                                <tr key={ri}>
-                                  {r.map((cell, ci) => (
-                                    <td key={ci}>{cell}</td>
-                                  ))}
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      ) : (
-                        <p key={bIdx} className="ocr-para">
-                          {block.text}
-                        </p>
-                      )
-                    )}
-                  </div>
-                )}
-              </div>
+              <OcrPaneContent label={currentOcr?.label ?? doc.title} text={currentOcr?.text ?? ''} />
             </div>
           </div>
         </>
