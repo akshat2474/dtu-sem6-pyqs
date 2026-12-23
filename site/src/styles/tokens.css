@@ -5,25 +5,61 @@
   --sans: 'Schibsted Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
   --mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 
-  /* Crisp obsidian + luminous atmospheric sky header */
-  --bg: #08080a;
-  --panel: #111115;
-  --panel-hover: #17171d;
-  --panel-soft: #0d0d10;
+  /* Monochrome Slate Mist + carbon obsidian */
+  --bg: #090a0c;
+  --panel: #111316;
+  --panel-hover: #181a1f;
+  --panel-soft: #0d0e11;
+  --card-inner: #0b0c0f;
   --line: rgba(255, 255, 255, 0.085);
   --line-strong: rgba(255, 255, 255, 0.18);
-  --bevel: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --bevel: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  --sheen: rgba(255, 255, 255, 0.24);
 
-  --ink: #fff9ee;
-  --muted: rgba(255, 249, 238, 0.68);
-  --faint: rgba(255, 249, 238, 0.44);
+  --ink: #f6f6f4;
+  --muted: rgba(246, 246, 244, 0.68);
+  --faint: rgba(246, 246, 244, 0.45);
 
-  --accent: #ff5a1f;
-  --accent-soft: #ff7a47;
+  --accent: #d97745;
+  --accent-soft: #e69265;
+  --mark-bg: rgba(217, 119, 69, 0.22);
+
+  --dock-bg: rgba(15, 16, 20, 0.8);
+  --dock-shadow: 0 12px 36px -10px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --leaf-bg: #262930;
+  --leaf-border: rgba(255, 255, 255, 0.14);
 
   --radius: 10px;
   --radius-sm: 7px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  /* Warm Archival Paper */
+  --bg: #f5f2ea;
+  --panel: #fbf9f4;
+  --panel-hover: #ffffff;
+  --panel-soft: #efeae0;
+  --card-inner: #ffffff;
+  --line: rgba(28, 24, 18, 0.11);
+  --line-strong: rgba(28, 24, 18, 0.24);
+  --bevel: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  --sheen: rgba(28, 24, 18, 0.24);
+
+  --ink: #181613;
+  --muted: rgba(24, 22, 19, 0.68);
+  --faint: rgba(24, 22, 19, 0.48);
+
+  --accent: #c84b1a;
+  --accent-soft: #b84214;
+  --mark-bg: rgba(200, 75, 26, 0.16);
+
+  --dock-bg: rgba(245, 242, 234, 0.84);
+  --dock-shadow: 0 12px 30px -12px rgba(24, 22, 19, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --leaf-bg: #eae4d8;
+  --leaf-border: rgba(24, 22, 19, 0.16);
 }
 
 *,
@@ -54,6 +90,7 @@ body {
   min-height: 100dvh;
   background: var(--bg);
   color: var(--ink);
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
 ::selection {

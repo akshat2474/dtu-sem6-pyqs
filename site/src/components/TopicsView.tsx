@@ -1,7 +1,8 @@
-import { useState, type MouseEvent } from 'react';
+import { useRef, useState, type MouseEvent } from 'react';
 import type { ExamFilter, SubjectMeta, TopicQuestion, TopicsIndex } from '../types';
 import { writeClipboardText } from '../utils/clipboard';
 import { formatExamType } from '../utils/format';
+import { handleCardPointerMove } from '../utils/pointerSheen';
 import {
   filterTopicGroup,
   formatQuestionMeta,
@@ -9,20 +10,16 @@ import {
   sortFilteredTopics,
   type FilteredTopic,
 } from '../utils/topicFilters';
+import { ExamFilterBar } from './ExamFilterBar';
 import { OcrBlocks } from './OcrPaneContent';
-
-const EXAM_FILTERS: Array<{ id: ExamFilter; label: string }> = [
-  { id: 'ALL', label: 'All exams' },
-  { id: 'MidSem', label: 'Mid Sem' },
-  { id: 'EndSem', label: 'End Sem' },
-  { id: 'Supplementary', label: 'Supp' },
-];
 
 interface TopicsViewProps {
   subjects: SubjectMeta[];
   topicsIndex: TopicsIndex | null;
   examFilter: ExamFilter;
+  solvedSet: Set<string>;
   onExamFilterChange: (next: ExamFilter) => void;
+  onToggleSolved: (key: string) => void;
   onOpenQuestion: (bundleId: string, pageInPdf: number) => void;
 }
 
@@ -75,7 +72,9 @@ interface TopicAccordionProps {
   subjectCode: string;
   topic: FilteredTopic;
   examFilter: ExamFilter;
+  solved: boolean;
   copiedKey: string | null;
+  onToggleSolved: (key: string) => void;
   onCopy: (key: string, text: string) => void;
   onOpenQuestion: (bundleId: string, pageInPdf: number) => void;
 }
@@ -84,10 +83,13 @@ function TopicAccordion({
   subjectCode,
   topic,
   examFilter,
+  solved,
   copiedKey,
+  onToggleSolved,
   onCopy,
   onOpenQuestion,
 }: TopicAccordionProps) {
+  const solveKey = `topic:${subjectCode}:${topic.topicId}`;
   const copyAllKey = `${subjectCode}:${topic.topicId}:all`;
   const isCopiedAll = copiedKey === copyAllKey;
 
@@ -99,7 +101,10 @@ function TopicAccordion({
   }
 
   return (
-    <details className="topic-details">
+    <details
+      className={`topic-details sheen-card${solved ? ' is-solved' : ''}`}
+      onMouseMove={handleCardPointerMove}
+    >
       <summary className="topic-summary">
         <span className="topic-summary-main">
           <span className="topic-label">{topic.label}</span>
@@ -112,6 +117,19 @@ function TopicAccordion({
             {topic.paperCount} {topic.paperCount === 1 ? 'paper' : 'papers'} · {topic.questionCount}{' '}
             {topic.questionCount === 1 ? 'q' : 'qs'}
           </span>
+          <label
+            className="solve-check-wrap"
+            title="Mark topic revised"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <input
+              type="checkbox"
+              className="solve-check"
+              checked={solved}
+              onChange={() => onToggleSolved(solveKey)}
+              aria-label={`Mark ${topic.label} revised`}
+            />
+          </label>
         </span>
       </summary>
 
@@ -142,11 +160,98 @@ function TopicAccordion({
   );
 }
 
+interface SubjectTopicSectionProps {
+  subj: SubjectMeta;
+  filtered: FilteredTopic[];
+  totalPapersAnalyzed: number;
+  examFilter: ExamFilter;
+  solvedSet: Set<string>;
+  copiedKey: string | null;
+  onToggleSolved: (key: string) => void;
+  onCopy: (key: string, text: string) => void;
+  onOpenQuestion: (bundleId: string, pageInPdf: number) => void;
+}
+
+function SubjectTopicSection({
+  subj,
+  filtered,
+  totalPapersAnalyzed,
+  examFilter,
+  solvedSet,
+  copiedKey,
+  onToggleSolved,
+  onCopy,
+  onOpenQuestion,
+}: SubjectTopicSectionProps) {
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const [allExpanded, setAllExpanded] = useState(false);
+
+  const matchingPapers = new Set(filtered.flatMap((t) => t.questions.map((q) => q.paperLabel))).size;
+  const smallSample = totalPapersAnalyzed <= 5;
+
+  function toggleAll() {
+    const next = !allExpanded;
+    const nodes = listRef.current?.querySelectorAll<HTMLDetailsElement>(':scope > details');
+    nodes?.forEach((d) => {
+      d.open = next;
+    });
+    setAllExpanded(next);
+  }
+
+  return (
+    <section id={subj.code} className="subject-block" data-subject-section={subj.code}>
+      <div className="sec-head">
+        <h2>{subj.shortName}</h2>
+        <div className="sec-head-right">
+          <p>
+            {subj.code} · {matchingPapers} {matchingPapers === 1 ? 'paper' : 'papers'}
+            {smallSample ? ' · small sample' : ''}
+          </p>
+          {filtered.length > 1 && (
+            <button
+              type="button"
+              className="row-action muted-action"
+              aria-expanded={allExpanded}
+              onClick={toggleAll}
+            >
+              {allExpanded ? 'collapse all' : 'expand all'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {filtered.length === 0 ? (
+        <p className="topic-empty">
+          No {formatExamType(examFilter)} papers archived for {subj.shortName}.
+        </p>
+      ) : (
+        <div ref={listRef} className="topic-list">
+          {filtered.map((topic) => (
+            <TopicAccordion
+              key={topic.topicId}
+              subjectCode={subj.code}
+              topic={topic}
+              examFilter={examFilter}
+              solved={solvedSet.has(`topic:${subj.code}:${topic.topicId}`)}
+              copiedKey={copiedKey}
+              onToggleSolved={onToggleSolved}
+              onCopy={onCopy}
+              onOpenQuestion={onOpenQuestion}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function TopicsView({
   subjects,
   topicsIndex,
   examFilter,
+  solvedSet,
   onExamFilterChange,
+  onToggleSolved,
   onOpenQuestion,
 }: TopicsViewProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -167,25 +272,12 @@ export function TopicsView({
   }
 
   return (
-    <>
-      <div className="exam-filter-bar" role="group" aria-label="Filter topics by exam type">
-        <div className="exam-filter-buttons">
-          {EXAM_FILTERS.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              className="exam-filter-btn"
-              aria-pressed={examFilter === f.id}
-              onClick={() => onExamFilterChange(f.id)}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-        <span className="exam-filter-meta">
-          {topicsIndex.totalPapersAnalyzed} papers · {topicsIndex.totalQuestionsExtracted} qs
-        </span>
-      </div>
+    <div role="tabpanel" aria-labelledby="tab-mode-topic" className="directory-panel">
+      <ExamFilterBar
+        value={examFilter}
+        onChange={onExamFilterChange}
+        summaryText={`${topicsIndex.totalPapersAnalyzed} papers · ${topicsIndex.totalQuestionsExtracted} qs`}
+      />
 
       {subjects.map((subj) => {
         const subjectData = topicsIndex.subjects[subj.code];
@@ -197,44 +289,21 @@ export function TopicsView({
             .filter((t): t is FilteredTopic => t !== null)
         );
 
-        const matchingPapers = new Set(
-          filtered.flatMap((t) => t.questions.map((q) => q.paperLabel))
-        ).size;
-        const smallSample = subjectData.totalPapersAnalyzed <= 5;
-
         return (
-          <section key={subj.code} id={subj.code} className="subject-block">
-            <div className="sec-head">
-              <h2>{subj.shortName}</h2>
-              <p>
-                {subj.code} · {matchingPapers}{' '}
-                {matchingPapers === 1 ? 'paper' : 'papers'}
-                {smallSample ? ' · small sample' : ''}
-              </p>
-            </div>
-
-            {filtered.length === 0 ? (
-              <p className="topic-empty">
-                No {formatExamType(examFilter)} papers archived for {subj.shortName}.
-              </p>
-            ) : (
-              <div className="topic-list">
-                {filtered.map((topic) => (
-                  <TopicAccordion
-                    key={topic.topicId}
-                    subjectCode={subj.code}
-                    topic={topic}
-                    examFilter={examFilter}
-                    copiedKey={copiedKey}
-                    onCopy={handleCopy}
-                    onOpenQuestion={onOpenQuestion}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
+          <SubjectTopicSection
+            key={subj.code}
+            subj={subj}
+            filtered={filtered}
+            totalPapersAnalyzed={subjectData.totalPapersAnalyzed}
+            examFilter={examFilter}
+            solvedSet={solvedSet}
+            copiedKey={copiedKey}
+            onToggleSolved={onToggleSolved}
+            onCopy={handleCopy}
+            onOpenQuestion={onOpenQuestion}
+          />
         );
       })}
-    </>
+    </div>
   );
 }

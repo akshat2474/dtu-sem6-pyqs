@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { writeClipboardText } from '../utils/clipboard';
 import { OcrPaneContent } from './OcrPaneContent';
 
@@ -25,6 +25,19 @@ export function ReaderDialog({ doc, initialPage, onClose }: ReaderDialogProps) {
   const [copyStatus, setCopyStatus] = useState('');
   const statusTimer = useRef<number | null>(null);
   const lastMsg = useRef('');
+
+  const currentOcr = doc?.ocrPages.find((p) => p.pageNumber === page) ?? doc?.ocrPages[0];
+  const pdfFrameSrc = doc ? `${doc.pdfUrl}#page=${page}&navpanes=0&view=FitH` : '';
+
+  const handleCopyPage = useCallback(async () => {
+    const ok = await writeClipboardText(currentOcr?.text ?? '');
+    if (statusTimer.current) window.clearTimeout(statusTimer.current);
+    let msg = ok ? 'copied' : 'failed';
+    if (msg === lastMsg.current) msg += '\u00A0';
+    lastMsg.current = msg;
+    setCopyStatus(msg);
+    statusTimer.current = window.setTimeout(() => setCopyStatus(''), 2000);
+  }, [currentOcr]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -68,18 +81,27 @@ export function ReaderDialog({ doc, initialPage, onClose }: ReaderDialogProps) {
     };
   }, [onClose]);
 
-  const currentOcr = doc?.ocrPages.find((p) => p.pageNumber === page) ?? doc?.ocrPages[0];
-  const pdfFrameSrc = doc ? `${doc.pdfUrl}#page=${page}&navpanes=0&view=FitH` : '';
-
-  async function handleCopyPage() {
-    const ok = await writeClipboardText(currentOcr?.text ?? '');
-    if (statusTimer.current) window.clearTimeout(statusTimer.current);
-    let msg = ok ? 'copied' : 'failed';
-    if (msg === lastMsg.current) msg += '\u00A0';
-    lastMsg.current = msg;
-    setCopyStatus(msg);
-    statusTimer.current = window.setTimeout(() => setCopyStatus(''), 2000);
-  }
+  useEffect(() => {
+    if (!doc) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setPage((p) => Math.max(1, p - 1));
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setPage((p) => Math.min(doc.totalPages, p + 1));
+      } else if (e.key === 'c' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (!window.getSelection()?.toString()) {
+          e.preventDefault();
+          void handleCopyPage();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [doc, handleCopyPage]);
 
   return (
     <dialog ref={dialogRef} className="reader-dialog" aria-labelledby="reader-dialog-title">
@@ -93,6 +115,7 @@ export function ReaderDialog({ doc, initialPage, onClose }: ReaderDialogProps) {
               <p className="dialog-sub">{doc.subtitle}</p>
             </div>
             <div className="dialog-actions">
+              <span className="reader-hint">← → pages · c copy</span>
               <a className="chip-btn" href={doc.pdfUrl} download={doc.downloadName}>
                 download pdf ↗
               </a>

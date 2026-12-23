@@ -6,14 +6,20 @@
     <title>sem 6 pyqs — DTU Computer Science Exam Workbench</title>
     <meta
       name="description"
-      content="DTU 6th semester Computer Science exam workbench: 85 verified papers, 23 code-separated OCR PDFs, formatted tables, and 93 pages of management solutions."
+      content="DTU 6th semester Computer Science exam workbench: 85 verified papers, 23 code-separated OCR PDFs, topic-wise question browser, formatted tables, and 93 pages of management solutions."
     />
     <meta property="og:title" content="sem 6 pyqs — DTU Computer Science Exam Workbench" />
     <meta
       property="og:description"
-      content="86 verified DTU 6th semester papers and solutions with instant OCR question search, live PDF reading, and copyable tables."
+      content="86 verified DTU 6th semester papers and solutions with topic-wise exam filters, instant OCR question search, live PDF reading, and copyable tables."
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script>
+      try {
+        var t = localStorage.getItem('pyq_theme');
+        if (t === 'light') document.documentElement.dataset.theme = 'light';
+      } catch (e) {}
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

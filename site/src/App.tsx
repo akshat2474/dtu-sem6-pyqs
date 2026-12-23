@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import type {
   ArchiveCatalog,
   CombinedBundle,
@@ -9,26 +9,24 @@ import type {
   TopicsIndex,
   ViewMode,
 } from './types';
-import { buildFileUrl, fileBaseName, formatBytes, formatExamType } from './utils/format';
-import { searchOcrPages } from './utils/search';
+import { buildFileUrl, fileBaseName } from './utils/format';
+import { searchOcrPages, searchTopicQuestions } from './utils/search';
 import { writeClipboardText } from './utils/clipboard';
+import {
+  loadSolvedSet,
+  loadTheme,
+  saveSolvedSet,
+  saveTheme,
+  type ThemeMode,
+} from './utils/storage';
 import { ReaderDialog, type ActiveDoc } from './components/ReaderDialog';
 import { TopicsView } from './components/TopicsView';
+import { CodeDirectory } from './components/CodeDirectory';
+import { SearchResults } from './components/SearchResults';
+import { SlidingTabs } from './components/SlidingTabs';
+import { FloatingDock } from './components/FloatingDock';
 
 const DSPACE_URL = 'http://14.139.251.106:8080/jspui/handle/repository/21382';
-
-function stopProp(e: MouseEvent) {
-  e.stopPropagation();
-}
-
-function summarizeExams(bundle: CombinedBundle): string {
-  const preview = bundle.papers
-    .slice(0, 4)
-    .map((p) => `${p.year} ${formatExamType(p.examType)}`)
-    .join(' · ');
-  const extra = bundle.papers.length - 4;
-  return extra > 0 ? `${preview} · +${extra} more` : preview;
-}
 
 function buildBundleDoc(bundle: CombinedBundle, ocrIndex: OcrPageEntry[]): ActiveDoc {
   const pages = ocrIndex
@@ -70,6 +68,25 @@ function buildSolutionDoc(sol: IndividualFile, ocrIndex: OcrPageEntry[]): Active
   };
 }
 
+function getRailBadge(
+  subjectCode: string,
+  viewMode: ViewMode,
+  catalog: ArchiveCatalog,
+  topicsIndex: TopicsIndex | null,
+  solvedSet: Set<string>
+): string {
+  if (viewMode === 'topic' && topicsIndex?.subjects[subjectCode]) {
+    const topics = topicsIndex.subjects[subjectCode].topics;
+    const done = topics.filter((t) => solvedSet.has(`topic:${subjectCode}:${t.topicId}`)).length;
+    return done > 0 ? `${done}/${topics.length}` : String(topics.length);
+  }
+  const papers = catalog.files.filter((f) => f.subjectCode === subjectCode && f.category !== 'solutions');
+  const done = papers.filter((f) => solvedSet.has(`paper:${f.relativePath}`)).length;
+  if (done > 0) return `${done}/${papers.length}`;
+  const subj = catalog.subjects.find((s) => s.code === subjectCode);
+  return String((subj?.verifiedPaperCount ?? 0) + (subj?.verifiedSolutionCount ?? 0));
+}
+
 export function App() {
   const [catalog, setCatalog] = useState<ArchiveCatalog | null>(null);
   const [ocrIndex, setOcrIndex] = useState<OcrPageEntry[]>([]);
@@ -78,12 +95,22 @@ export function App() {
   const [query, setQuery] = useState('');
   const [viewMode, setViewMode] = useState<ViewMode>('code');
   const [examFilter, setExamFilter] = useState<ExamFilter>('ALL');
+  const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
+  const [solvedSet, setSolvedSet] = useState<Set<string>>(() => loadSolvedSet());
   const [activeRail, setActiveRail] = useState('CS304n');
+  const [showDock, setShowDock] = useState(false);
   const [modalDoc, setModalDoc] = useState<ActiveDoc | null>(null);
   const [modalPage, setModalPage] = useState(1);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copiedDspace, setCopiedDspace] = useState(false);
+
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const headerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme === 'light' ? 'light' : '';
+    saveTheme(theme);
+  }, [theme]);
 
   useEffect(() => {
     Promise.all([
@@ -108,19 +135,84 @@ export function App() {
       .catch((err: Error) => setError(err.message));
   }, []);
 
+  const focusSearch = useCallback(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.setTimeout(() => {
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    }, 120);
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== '/' || modalDoc) return;
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      e.preventDefault();
-      searchInputRef.current?.focus();
+      if (modalDoc) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        focusSearch();
+        return;
+      }
+      if (e.key === '/') {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [modalDoc]);
+  }, [modalDoc, focusSearch]);
 
-  const hits = useMemo(() => searchOcrPages(ocrIndex, query, 'ALL', 30), [ocrIndex, query]);
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!header || !catalog) return;
+    const obs = new IntersectionObserver(
+      ([entry]) => setShowDock(!entry.isIntersecting),
+      { threshold: 0.05 }
+    );
+    obs.observe(header);
+    return () => obs.disconnect();
+  }, [catalog]);
+
+  useEffect(() => {
+    if (!catalog || query.trim().length >= 2) return;
+    const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-subject-section]'));
+    if (sections.length === 0) return;
+
+    const obs = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        const topId = visible[0]?.target.getAttribute('data-subject-section');
+        if (topId) setActiveRail(topId);
+      },
+      { rootMargin: '-18% 0px -65% 0px', threshold: 0 }
+    );
+    sections.forEach((sec) => obs.observe(sec));
+    return () => obs.disconnect();
+  }, [catalog, viewMode, query]);
+
+  const pageHits = useMemo(() => searchOcrPages(ocrIndex, query, 'ALL', 24), [ocrIndex, query]);
+  const topicHits = useMemo(() => searchTopicQuestions(topicsIndex, query, 14), [topicsIndex, query]);
+
+  const toggleSolved = useCallback((key: string) => {
+    setSolvedSet((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      saveSolvedSet(next);
+      return next;
+    });
+  }, []);
+
+  const handleModeChange = useCallback((next: ViewMode) => {
+    setViewMode(next);
+    setQuery('');
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
 
   const openBundle = useCallback(
     (bundle: CombinedBundle, page = 1) => {
@@ -156,17 +248,7 @@ export function App() {
     [catalog, openBundle]
   );
 
-  function handleModeKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    e.preventDefault();
-    const next: ViewMode = viewMode === 'code' ? 'topic' : 'code';
-    setViewMode(next);
-    setQuery('');
-    const targetId = next === 'code' ? 'tab-mode-code' : 'tab-mode-topic';
-    document.getElementById(targetId)?.focus();
-  }
-
-  const openHit = useCallback(
+  const openPageHit = useCallback(
     (hit: SearchHit) => {
       if (!catalog) return;
       if (hit.entry.isSolution) {
@@ -180,12 +262,12 @@ export function App() {
     [catalog, openBundle, openSolution]
   );
 
-  async function copyHitText(e: MouseEvent, hit: SearchHit) {
+  async function copyHitText(e: MouseEvent, id: string, text: string) {
     e.stopPropagation();
-    const ok = await writeClipboardText(hit.entry.text);
+    const ok = await writeClipboardText(text);
     if (!ok) return;
-    setCopiedId(hit.entry.id);
-    window.setTimeout(() => setCopiedId((prev) => (prev === hit.entry.id ? null : prev)), 1800);
+    setCopiedId(id);
+    window.setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 1800);
   }
 
   async function copyDspace() {
@@ -216,18 +298,40 @@ export function App() {
 
   const subjects = catalog.subjects.filter((s) => s.verifiedPaperCount > 0);
   const isSearching = query.trim().length >= 2;
+  const totalSolved = solvedSet.size;
 
   return (
     <>
-      <header className="sky-header">
+      <FloatingDock
+        visible={showDock && !modalDoc}
+        activeSubject={activeRail}
+        viewMode={viewMode}
+        theme={theme}
+        onModeChange={handleModeChange}
+        onSearchClick={focusSearch}
+        onThemeToggle={toggleTheme}
+      />
+
+      <header ref={headerRef} className="sky-header">
         <div className="shell">
           <div className="topbar">
             <a href="#top" className="wordmark">
               sem 6 pyqs
             </a>
             <div className="topbar-meta">
-              <span>pdfs [ {catalog.totals.totalVerifiedPdfs} ]</span>
-              <span className="topbar-hide-sm">ocr [ {catalog.totals.totalOcrPages} pp ]</span>
+              <span className="topbar-hide-sm">dtu cs · 2016–2026</span>
+              <button
+                type="button"
+                className="theme-toggle-btn"
+                onClick={toggleTheme}
+                aria-label={
+                  theme === 'dark'
+                    ? 'Switch to Archival Paper light mode'
+                    : 'Switch to Slate Mist dark mode'
+                }
+              >
+                {theme === 'dark' ? 'paper mode' : 'slate mode'}
+              </button>
               <a
                 href="https://github.com/akshat2474/dtu-sem6-pyqs"
                 target="_blank"
@@ -242,8 +346,8 @@ export function App() {
             <h1>Sixth semester pyqs</h1>
             <p className="hero-sub">
               DTU B.Tech CS · {catalog.totals.verifiedPapers} verified papers bundled by subject
-              code with selectable OCR tables and {catalog.totals.verifiedSolutions} management
-              solutions set.
+              code with topic-wise exam filters, selectable OCR tables, and{' '}
+              {catalog.totals.verifiedSolutions} management solutions set.
             </p>
 
             <div className="search-bar">
@@ -253,56 +357,47 @@ export function App() {
                 className="search-input"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={`Search ${ocrIndex.length} OCR pages (k-means, Apriori, Fayol, Bayesian)…`}
-                aria-label="Search OCR text across all papers and solutions"
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && query) {
+                    e.preventDefault();
+                    setQuery('');
+                  }
+                }}
+                placeholder={`Search ${ocrIndex.length} OCR pages & ${topicsIndex?.totalQuestionsExtracted ?? 499} questions…`}
+                aria-label="Search OCR pages and extracted topic questions"
               />
               <span className="search-shortcut">
                 {query ? (
                   <button type="button" className="clear-btn" onClick={() => setQuery('')}>
-                    clear
+                    esc
                   </button>
                 ) : (
-                  <kbd className="keycap">/</kbd>
+                  <kbd className="keycap">⌘K</kbd>
                 )}
               </span>
             </div>
 
-            <div
-              className="mode-tabs"
-              role="tablist"
-              aria-label="Browse archive mode"
-              onKeyDown={handleModeKeyDown}
-            >
-              <button
-                id="tab-mode-code"
-                type="button"
-                role="tab"
-                className="mode-tab"
-                aria-selected={viewMode === 'code'}
-                tabIndex={viewMode === 'code' ? 0 : -1}
-                onClick={() => {
-                  setViewMode('code');
-                  setQuery('');
-                }}
-              >
-                By code
-              </button>
-              <button
-                id="tab-mode-topic"
-                type="button"
-                role="tab"
-                className="mode-tab"
-                aria-selected={viewMode === 'topic'}
-                tabIndex={viewMode === 'topic' ? 0 : -1}
-                onClick={() => {
-                  setViewMode('topic');
-                  setQuery('');
-                }}
-              >
-                By topic
-              </button>
-            </div>
+            <SlidingTabs value={viewMode} onChange={handleModeChange} idPrefix="tab-mode" />
           </div>
+
+          <dl className="telemetry-strip" aria-label="Archive telemetry">
+            <div className="telemetry-cell">
+              <dt>papers</dt>
+              <dd>{catalog.totals.verifiedPapers}</dd>
+            </div>
+            <div className="telemetry-cell">
+              <dt>questions</dt>
+              <dd>{topicsIndex?.totalQuestionsExtracted ?? '—'}</dd>
+            </div>
+            <div className="telemetry-cell">
+              <dt>ocr pages</dt>
+              <dd>{catalog.totals.totalOcrPages}</dd>
+            </div>
+            <div className="telemetry-cell">
+              <dt>checked</dt>
+              <dd>{totalSolved}</dd>
+            </div>
+          </dl>
         </div>
       </header>
 
@@ -320,7 +415,7 @@ export function App() {
                 }}
               >
                 <span>{s.code}</span>
-                <small>{s.verifiedPaperCount + s.verifiedSolutionCount}</small>
+                <small>{getRailBadge(s.code, viewMode, catalog, topicsIndex, solvedSet)}</small>
               </a>
             ))}
             <div className="rail-divider" aria-hidden="true" />
@@ -336,285 +431,51 @@ export function App() {
               <span>Missing</span>
               <small>2</small>
             </a>
+            <button
+              type="button"
+              className="rail-link rail-top-btn"
+              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            >
+              <span>top</span>
+              <small>↑</small>
+            </button>
           </aside>
 
           <main className="directory">
             {isSearching ? (
-              <section aria-live="polite" aria-label="Search results">
-                <div className="sec-head">
-                  <h2>Search results</h2>
-                  <p>
-                    {hits.length} matching {hits.length === 1 ? 'page' : 'pages'}
-                  </p>
-                </div>
-                {hits.length === 0 ? (
-                  <p style={{ color: 'var(--muted)' }}>
-                    No OCR text matched "{query.trim()}".
-                  </p>
-                ) : (
-                  <div className="row-list">
-                    {hits.map((hit) => (
-                      <article
-                        key={hit.entry.id}
-                        className="hit-row"
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => openHit(hit)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            openHit(hit);
-                          }
-                        }}
-                      >
-                        <span className="row-code">{hit.entry.sourceCode}</span>
-                        <div className="row-main">
-                          <span className="hit-meta">
-                            {hit.entry.paperLabel} · page {hit.entry.pageInPdf}
-                          </span>
-                          <p className="hit-snippet">{hit.snippet}</p>
-                        </div>
-                        <div className="row-right">
-                          <button
-                            type="button"
-                            className="row-action muted-action"
-                            onClick={(e) => copyHitText(e, hit)}
-                          >
-                            {copiedId === hit.entry.id ? 'copied' : 'copy'}
-                          </button>
-                          <span className="row-action">open ↗</span>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                )}
-              </section>
+              <SearchResults
+                query={query}
+                pageHits={pageHits}
+                topicHits={topicHits}
+                copiedId={copiedId}
+                onCopyText={copyHitText}
+                onOpenPageHit={openPageHit}
+                onOpenQuestion={openQuestion}
+              />
             ) : viewMode === 'topic' ? (
-              <div role="tabpanel" aria-labelledby="tab-mode-topic" className="directory-panel">
-                <TopicsView
-                  subjects={subjects}
-                  topicsIndex={topicsIndex}
-                  examFilter={examFilter}
-                  onExamFilterChange={setExamFilter}
-                  onOpenQuestion={openQuestion}
-                />
-              </div>
+              <TopicsView
+                subjects={subjects}
+                topicsIndex={topicsIndex}
+                examFilter={examFilter}
+                solvedSet={solvedSet}
+                onExamFilterChange={setExamFilter}
+                onToggleSolved={toggleSolved}
+                onOpenQuestion={openQuestion}
+              />
             ) : (
-              <div role="tabpanel" aria-labelledby="tab-mode-code" className="directory-panel">
-                {subjects.map((subj) => {
-                  const bundles = catalog.bundles.filter((b) => b.subjectCode === subj.code);
-                  const sols = catalog.files.filter(
-                    (f) => f.subjectCode === subj.code && f.category === 'solutions'
-                  );
-                  const papers = catalog.files.filter(
-                    (f) => f.subjectCode === subj.code && f.category !== 'solutions'
-                  );
-
-                  return (
-                    <section key={subj.code} id={subj.code} className="subject-block">
-                      <div className="sec-head">
-                        <h2>{subj.shortName}</h2>
-                        <p>
-                          {subj.code} · {bundles.length}{' '}
-                          {bundles.length === 1 ? 'bundle' : 'bundles'}
-                        </p>
-                      </div>
-
-                      <div className="row-list">
-                        {sols.map((sol) => (
-                          <article
-                            key={sol.relativePath}
-                            className="paper-row solution-row"
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => openSolution(sol, 1)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                openSolution(sol, 1);
-                              }
-                            }}
-                          >
-                            <img
-                              className="mini-sheet"
-                              src="/thumbs/MG302n_SOLUTIONS.jpg"
-                              alt=""
-                              loading="lazy"
-                            />
-                            <span className="row-code">{sol.sourceCode}</span>
-                            <div className="row-main">
-                              <span className="row-title">Dedicated PYQ Solutions (till 2023)</span>
-                              <span className="row-desc">
-                                Unit-wise solved answer bank · native searchable text
-                              </span>
-                            </div>
-                            <div className="row-right">
-                              <span>
-                                {sol.pageCount} pp · {formatBytes(sol.sizeBytes)}
-                              </span>
-                              <a
-                                className="row-action"
-                                href={buildFileUrl(sol.relativePath)}
-                                download={fileBaseName(sol.relativePath)}
-                                onClick={stopProp}
-                              >
-                                pdf ↗
-                              </a>
-                            </div>
-                          </article>
-                        ))}
-
-                        {bundles.map((bundle) => (
-                          <article
-                            key={bundle.bundleId}
-                            className="paper-row"
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => openBundle(bundle, 1)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                openBundle(bundle, 1);
-                              }
-                            }}
-                          >
-                            <img
-                              className="mini-sheet"
-                              src={`/thumbs/${bundle.bundleId}.jpg`}
-                              alt=""
-                              loading="lazy"
-                            />
-                            <span className="row-code">{bundle.sourceCode}</span>
-                            <div className="row-main">
-                              <span className="row-title">
-                                {bundle.papers.length}{' '}
-                                {bundle.papers.length === 1 ? 'paper' : 'papers'} ({bundle.yearRange})
-                                {bundle.isRelated ? ' · related' : ''}
-                              </span>
-                              <span className="row-desc">{summarizeExams(bundle)}</span>
-                            </div>
-                            <div className="row-right">
-                              <span>
-                                {bundle.totalPages} pp · {formatBytes(bundle.sizeBytes)}
-                              </span>
-                              <a
-                                className="row-action"
-                                href={buildFileUrl(bundle.outputRelativePath)}
-                                download={fileBaseName(bundle.outputRelativePath)}
-                                onClick={stopProp}
-                              >
-                                pdf ↗
-                              </a>
-                            </div>
-                          </article>
-                        ))}
-                      </div>
-
-                      {papers.length > 0 && (
-                        <details className="indiv-details">
-                          <summary>Individual papers ({papers.length})</summary>
-                          <div className="indiv-table">
-                            {papers.map((file) => (
-                              <div key={file.relativePath} className="indiv-row">
-                                <span className="row-code">{file.sourceCode}</span>
-                                <span>
-                                  {file.year} · {file.monthInfo} · {formatExamType(file.examType)}{' '}
-                                  <span
-                                    className="mono"
-                                    style={{ color: 'var(--faint)', fontSize: '12px' }}
-                                  >
-                                    ({file.pageCount} pp)
-                                  </span>
-                                </span>
-                                <div className="indiv-actions">
-                                  <button
-                                    type="button"
-                                    className="row-action"
-                                    onClick={() => openFile(file)}
-                                  >
-                                    open ocr
-                                  </button>
-                                  <a
-                                    className="row-action muted-action"
-                                    href={file.driveViewUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                  >
-                                    source ↗
-                                  </a>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </details>
-                      )}
-                    </section>
-                  );
-                })}
-
-                <section id="missing" className="subject-block">
-                  <div className="sec-head">
-                    <h2>Missing &amp; DSpace</h2>
-                    <p>2 subjects absent</p>
-                  </div>
-                  <div className="row-list">
-                    <article className="paper-row note-row">
-                      <span className="row-code">CS302a</span>
-                      <div className="row-main">
-                        <span className="row-title">LLMs &amp; Prompt Engineering</span>
-                        <span className="row-desc">
-                          Not in public DTU archives yet (CO302 Compiler Design and CS302 Network
-                          Security excluded).
-                        </span>
-                      </div>
-                      <div className="row-right">
-                        <span>absent</span>
-                      </div>
-                    </article>
-
-                    <article className="paper-row note-row">
-                      <span className="row-code">MOOC306</span>
-                      <div className="row-main">
-                        <span className="row-title">MOOC Course</span>
-                        <span className="row-desc">Evaluated via SWAYAM / NPTEL, no DTU PYQs.</span>
-                      </div>
-                      <div className="row-right">
-                        <a
-                          className="row-action"
-                          href="https://swayam-quiz.vercel.app/"
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          swayam ↗
-                        </a>
-                      </div>
-                    </article>
-
-                    <article className="paper-row note-row">
-                      <span className="row-code">DSpace</span>
-                      <div className="row-main">
-                        <span className="row-title">DTU Library Exam Papers</span>
-                        <span className="row-desc">
-                          Official year-wise repository for newer 2024–2026 uploads (open in desktop
-                          browser).
-                        </span>
-                      </div>
-                      <div className="row-right">
-                        <button
-                          type="button"
-                          className="row-action muted-action"
-                          onClick={copyDspace}
-                        >
-                          {copiedDspace ? 'copied' : 'copy url'}
-                        </button>
-                        <a className="row-action" href={DSPACE_URL} target="_blank" rel="noreferrer">
-                          open ↗
-                        </a>
-                      </div>
-                    </article>
-                  </div>
-                </section>
-              </div>
+              <CodeDirectory
+                catalog={catalog}
+                subjects={subjects}
+                examFilter={examFilter}
+                solvedSet={solvedSet}
+                copiedDspace={copiedDspace}
+                onExamFilterChange={setExamFilter}
+                onToggleSolved={toggleSolved}
+                onOpenBundle={openBundle}
+                onOpenSolution={openSolution}
+                onOpenFile={openFile}
+                onCopyDspace={copyDspace}
+              />
             )}
           </main>
         </div>
