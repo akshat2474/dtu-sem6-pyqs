@@ -1,15 +1,19 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react';
 import type {
   ArchiveCatalog,
   CombinedBundle,
+  ExamFilter,
   IndividualFile,
   OcrPageEntry,
   SearchHit,
+  TopicsIndex,
+  ViewMode,
 } from './types';
 import { buildFileUrl, fileBaseName, formatBytes, formatExamType } from './utils/format';
 import { searchOcrPages } from './utils/search';
 import { writeClipboardText } from './utils/clipboard';
 import { ReaderDialog, type ActiveDoc } from './components/ReaderDialog';
+import { TopicsView } from './components/TopicsView';
 
 const DSPACE_URL = 'http://14.139.251.106:8080/jspui/handle/repository/21382';
 
@@ -69,8 +73,11 @@ function buildSolutionDoc(sol: IndividualFile, ocrIndex: OcrPageEntry[]): Active
 export function App() {
   const [catalog, setCatalog] = useState<ArchiveCatalog | null>(null);
   const [ocrIndex, setOcrIndex] = useState<OcrPageEntry[]>([]);
+  const [topicsIndex, setTopicsIndex] = useState<TopicsIndex | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [viewMode, setViewMode] = useState<ViewMode>('code');
+  const [examFilter, setExamFilter] = useState<ExamFilter>('ALL');
   const [activeRail, setActiveRail] = useState('CS304n');
   const [modalDoc, setModalDoc] = useState<ActiveDoc | null>(null);
   const [modalPage, setModalPage] = useState(1);
@@ -88,10 +95,15 @@ export function App() {
         if (!r.ok) throw new Error(`OCR Index HTTP ${r.status}`);
         return r.json();
       }),
+      fetch('/data/topics-index.json').then((r) => {
+        if (!r.ok) throw new Error(`Topics Index HTTP ${r.status}`);
+        return r.json();
+      }),
     ])
-      .then(([cat, idx]: [ArchiveCatalog, OcrPageEntry[]]) => {
+      .then(([cat, idx, topics]: [ArchiveCatalog, OcrPageEntry[], TopicsIndex]) => {
         setCatalog(cat);
         setOcrIndex(idx);
+        setTopicsIndex(topics);
       })
       .catch((err: Error) => setError(err.message));
   }, []);
@@ -134,6 +146,25 @@ export function App() {
     },
     [catalog, openBundle]
   );
+
+  const openQuestion = useCallback(
+    (bundleId: string, pageInPdf: number) => {
+      if (!catalog) return;
+      const bundle = catalog.bundles.find((b) => b.bundleId === bundleId);
+      if (bundle) openBundle(bundle, pageInPdf);
+    },
+    [catalog, openBundle]
+  );
+
+  function handleModeKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const next: ViewMode = viewMode === 'code' ? 'topic' : 'code';
+    setViewMode(next);
+    setQuery('');
+    const targetId = next === 'code' ? 'tab-mode-code' : 'tab-mode-topic';
+    document.getElementById(targetId)?.focus();
+  }
 
   const openHit = useCallback(
     (hit: SearchHit) => {
@@ -235,6 +266,42 @@ export function App() {
                 )}
               </span>
             </div>
+
+            <div
+              className="mode-tabs"
+              role="tablist"
+              aria-label="Browse archive mode"
+              onKeyDown={handleModeKeyDown}
+            >
+              <button
+                id="tab-mode-code"
+                type="button"
+                role="tab"
+                className="mode-tab"
+                aria-selected={viewMode === 'code'}
+                tabIndex={viewMode === 'code' ? 0 : -1}
+                onClick={() => {
+                  setViewMode('code');
+                  setQuery('');
+                }}
+              >
+                By code
+              </button>
+              <button
+                id="tab-mode-topic"
+                type="button"
+                role="tab"
+                className="mode-tab"
+                aria-selected={viewMode === 'topic'}
+                tabIndex={viewMode === 'topic' ? 0 : -1}
+                onClick={() => {
+                  setViewMode('topic');
+                  setQuery('');
+                }}
+              >
+                By topic
+              </button>
+            </div>
           </div>
         </div>
       </header>
@@ -262,6 +329,7 @@ export function App() {
               className={`rail-link${activeRail === 'missing' ? ' active' : ''}`}
               onClick={() => {
                 setQuery('');
+                setViewMode('code');
                 setActiveRail('missing');
               }}
             >
@@ -321,8 +389,18 @@ export function App() {
                   </div>
                 )}
               </section>
+            ) : viewMode === 'topic' ? (
+              <div role="tabpanel" aria-labelledby="tab-mode-topic" className="directory-panel">
+                <TopicsView
+                  subjects={subjects}
+                  topicsIndex={topicsIndex}
+                  examFilter={examFilter}
+                  onExamFilterChange={setExamFilter}
+                  onOpenQuestion={openQuestion}
+                />
+              </div>
             ) : (
-              <>
+              <div role="tabpanel" aria-labelledby="tab-mode-code" className="directory-panel">
                 {subjects.map((subj) => {
                   const bundles = catalog.bundles.filter((b) => b.subjectCode === subj.code);
                   const sols = catalog.files.filter(
@@ -536,7 +614,7 @@ export function App() {
                     </article>
                   </div>
                 </section>
-              </>
+              </div>
             )}
           </main>
         </div>

@@ -127,3 +127,52 @@ export interface ReaderTarget {
   bookmarks: Array<{ label: string; page: number; pageCount: number }>;
   ocrPages: Array<{ pageNumber: number; label: string; text: string }>;
 }
+
+export type ViewMode = 'code' | 'topic';
+export type ExamFilter = 'ALL' | 'MidSem' | 'EndSem' | 'Supplementary';
+
+export interface TopicQuestion {
+  id: string;
+  subjectCode: string;
+  sourceCode: string;
+  bundleId: string;
+  paperLabel: string;
+  year: string;
+  monthInfo: string;
+  examType: string;
+  isRelated: boolean;
+  pageInPdf: number;
+  marks: number | null;
+  text: string;
+}
+
+export interface TopicGroup {
+  topicId: string;
+  label: string;
+  unit: string;
+  paperCount: number;
+  questionCount: number;
+  midSemPapers: number;
+  endSemPapers: number;
+  suppPapers: number;
+  totalMarks: number;
+  yearRange: string;
+  latestYear: number;
+  questions: TopicQuestion[];
+}
+
+export interface SubjectTopics {
+  subjectCode: string;
+  shortName: string;
+  totalPapersAnalyzed: number;
+  totalQuestionsExtracted: number;
+  topics: TopicGroup[];
+}
+
+export interface TopicsIndex {
+  totalPapersAnalyzed: number;
+  totalQuestionsExtracted: number;
+  unclassifiedCount: number;
+  unclassifiedPct: number;
+  subjects: Record<string, SubjectTopics>;
+}
