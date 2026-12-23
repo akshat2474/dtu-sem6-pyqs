@@ -1,7 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ActiveDoc } from './HeroWorkbench';
 import { writeClipboardText } from '../utils/clipboard';
 import { OcrPaneContent } from './OcrPaneContent';
+
+export interface ActiveDoc {
+  id: string;
+  title: string;
+  subtitle: string;
+  pdfUrl: string;
+  downloadName: string;
+  totalPages: number;
+  bookmarks: Array<{ label: string; page: number; pageCount: number }>;
+  ocrPages: Array<{ pageNumber: number; label: string; text: string }>;
+}
 
 interface ReaderDialogProps {
   doc: ActiveDoc | null;
@@ -82,15 +92,15 @@ export function ReaderDialog({ doc, initialPage, onClose }: ReaderDialogProps) {
               </h1>
               <p className="dialog-sub">{doc.subtitle}</p>
             </div>
-            <div className="wb-titlebar-actions">
-              <a className="wb-chip-btn" href={doc.pdfUrl} download={doc.downloadName}>
+            <div className="dialog-actions">
+              <a className="chip-btn" href={doc.pdfUrl} download={doc.downloadName}>
                 download pdf ↗
               </a>
               <button
                 type="button"
-                className="wb-chip-btn"
+                className="chip-btn"
                 onClick={() => dialogRef.current?.close()}
-                aria-label="Close fullscreen reader"
+                aria-label="Close reader"
                 autoFocus
               >
                 ×
@@ -150,7 +160,7 @@ export function ReaderDialog({ doc, initialPage, onClose }: ReaderDialogProps) {
                   <span className={`copy-status${copyStatus ? ' visible' : ''}`} role="status">
                     {copyStatus}
                   </span>
-                  <button type="button" className="wb-chip-btn" onClick={handleCopyPage}>
+                  <button type="button" className="chip-btn" onClick={handleCopyPage}>
                     copy page
                   </button>
                 </div>

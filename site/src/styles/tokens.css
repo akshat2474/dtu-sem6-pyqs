@@ -1,38 +1,29 @@
 :root {
+  color-scheme: dark;
+
   --serif: 'Newsreader', Georgia, serif;
   --sans: 'Schibsted Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
   --mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 
-  /* Allot x Tide 5-act atmospheric color system */
-  --sky-base: #6e80df;
-  --espresso: #151111;
-  --espresso-chip: #292120;
-  --obsidian: #0a0a0c;
-  --obsidian-card: #121215;
-  --obsidian-card-hover: #18181c;
-  --obsidian-stage: #1a1a1f;
-  --obsidian-line: rgba(255, 255, 255, 0.09);
-  --obsidian-line-strong: rgba(255, 255, 255, 0.18);
+  /* Crisp obsidian + luminous atmospheric sky header */
+  --bg: #08080a;
+  --panel: #111115;
+  --panel-hover: #17171d;
+  --panel-soft: #0d0d10;
+  --line: rgba(255, 255, 255, 0.085);
+  --line-strong: rgba(255, 255, 255, 0.18);
+  --bevel: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 
-  --cream: #fff9ee;
-  --cream-card: #f3ecdf;
-  --cream-card-hover: #eae0ce;
-  --cream-ink: #201515;
-  --cream-muted: #5a4e48;
-  --cream-line: rgba(32, 21, 21, 0.11);
-
-  --ink-light: #ffffff;
-  --ink-warm: #fff9ee;
-  --ink-soft: rgba(255, 249, 238, 0.72);
-  --ink-faint: rgba(255, 249, 238, 0.48);
+  --ink: #fff9ee;
+  --muted: rgba(255, 249, 238, 0.68);
+  --faint: rgba(255, 249, 238, 0.44);
 
   --accent: #ff5a1f;
-  --accent-hover: #ff7542;
-  --accent-dark: #d9480f;
+  --accent-soft: #ff7a47;
 
+  --radius: 10px;
+  --radius-sm: 7px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --dur-fast: 220ms;
-  --dur-mid: 420ms;
 }
 
 *,
@@ -42,8 +33,8 @@
 }
 
 html {
-  background: var(--obsidian);
-  color: var(--ink-warm);
+  background: var(--bg);
+  color: var(--ink);
   font-family: var(--sans);
   font-size: 16px;
   line-height: 1.55;
@@ -61,8 +52,13 @@ html {
 body {
   margin: 0;
   min-height: 100dvh;
-  background: var(--obsidian);
-  color: var(--ink-warm);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+::selection {
+  background: var(--accent);
+  color: #ffffff;
 }
 
 a {
@@ -79,11 +75,6 @@ input {
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-
-::selection {
-  background: var(--accent);
-  color: #ffffff;
 }
 
 .skip-link {
