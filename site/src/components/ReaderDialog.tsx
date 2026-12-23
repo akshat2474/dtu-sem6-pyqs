@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReaderTarget } from '../types';
 import { writeClipboardText } from '../utils/clipboard';
+import { parseOcrBlocks } from '../utils/formatOcrBlocks';
 
 interface ReaderDialogProps {
   target: ReaderTarget | null;
@@ -57,6 +58,10 @@ export function ReaderDialog({ target, onClose }: ReaderDialogProps) {
   }, [onClose]);
 
   const currentOcr = target?.ocrPages.find((p) => p.pageNumber === page) ?? target?.ocrPages[0];
+  const ocrBlocks = useMemo(
+    () => parseOcrBlocks(currentOcr?.text ?? ''),
+    [currentOcr?.text]
+  );
   const pdfFrameSrc = target ? `${target.pdfUrl}#page=${page}&view=FitH` : '';
 
   async function handleCopyPage() {
@@ -164,9 +169,40 @@ export function ReaderDialog({ target, onClose }: ReaderDialogProps) {
                 <p className="ocr-page-label">
                   {currentOcr?.label ?? target.title} · selectable ocr text
                 </p>
-                <pre className="ocr-pre">
-                  {currentOcr?.text || 'No OCR text extracted for this page.'}
-                </pre>
+                {ocrBlocks.length === 0 ? (
+                  <p className="ocr-para">No OCR text extracted for this page.</p>
+                ) : (
+                  <div className="ocr-blocks">
+                    {ocrBlocks.map((block, bIdx) =>
+                      block.type === 'table' ? (
+                        <div key={bIdx} className="ocr-table-wrap">
+                          <table className="ocr-table">
+                            <thead>
+                              <tr>
+                                {block.headers.map((h, ci) => (
+                                  <th key={ci}>{h}</th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {block.rows.map((r, ri) => (
+                                <tr key={ri}>
+                                  {r.map((cell, ci) => (
+                                    <td key={ci}>{cell}</td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      ) : (
+                        <p key={bIdx} className="ocr-para">
+                          {block.text}
+                        </p>
+                      )
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </div>

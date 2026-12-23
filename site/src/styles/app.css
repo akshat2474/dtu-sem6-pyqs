@@ -701,7 +701,14 @@ dialog.reader-dialog::backdrop {
   font-size: 12px;
 }
 
-.ocr-pre {
+.ocr-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  user-select: text;
+}
+
+.ocr-para {
   margin: 0;
   white-space: pre-wrap;
   word-break: break-word;
@@ -709,7 +716,47 @@ dialog.reader-dialog::backdrop {
   font-size: 14.5px;
   line-height: 1.65;
   color: var(--text);
-  user-select: text;
+}
+
+.ocr-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-soft);
+}
+
+.ocr-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.ocr-table th,
+.ocr-table td {
+  padding: 7px 11px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.ocr-table th:last-child,
+.ocr-table td:last-child {
+  border-right: 0;
+}
+
+.ocr-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.ocr-table th {
+  background: var(--panel-high);
+  font-weight: 500;
+  color: var(--text);
 }
 
 /* Minimal single-row footer (ClaudeFM style) */
