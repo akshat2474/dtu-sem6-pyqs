@@ -1,12 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  Copy,
-  DownloadSimple,
-  X,
-} from '@phosphor-icons/react';
 import type { ReaderTarget } from '../types';
 import { writeClipboardText } from '../utils/clipboard';
 
@@ -19,7 +11,6 @@ export function ReaderDialog({ target, onClose }: ReaderDialogProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [page, setPage] = useState(1);
   const [copyStatus, setCopyStatus] = useState('');
-  const [copiedMode, setCopiedMode] = useState<'page' | 'all' | null>(null);
   const statusTimer = useRef<number | null>(null);
   const lastMsg = useRef('');
 
@@ -30,10 +21,7 @@ export function ReaderDialog({ target, onClose }: ReaderDialogProps) {
     if (target) {
       setPage(target.initialPage);
       setCopyStatus('');
-      setCopiedMode(null);
-      if (!dialog.open) {
-        dialog.showModal();
-      }
+      if (!dialog.open) dialog.showModal();
     } else if (dialog.open) {
       dialog.close();
     }
@@ -71,26 +59,18 @@ export function ReaderDialog({ target, onClose }: ReaderDialogProps) {
   const currentOcr = target?.ocrPages.find((p) => p.pageNumber === page) ?? target?.ocrPages[0];
   const pdfFrameSrc = target ? `${target.pdfUrl}#page=${page}&view=FitH` : '';
 
-  async function triggerCopy(text: string, mode: 'page' | 'all', label: string) {
-    const ok = await writeClipboardText(text);
+  async function handleCopyPage() {
+    const ok = await writeClipboardText(currentOcr?.text ?? '');
     if (statusTimer.current) window.clearTimeout(statusTimer.current);
-    let msg = ok ? label : 'Copy failed';
+    let msg = ok ? 'copied' : 'copy failed';
     if (msg === lastMsg.current) msg += '\u00A0';
     lastMsg.current = msg;
-    setCopiedMode(ok ? mode : null);
     setCopyStatus(msg);
-    statusTimer.current = window.setTimeout(() => {
-      setCopiedMode(null);
-      setCopyStatus('');
-    }, 2000);
+    statusTimer.current = window.setTimeout(() => setCopyStatus(''), 2000);
   }
 
   return (
-    <dialog
-      ref={dialogRef}
-      className="reader-dialog"
-      aria-labelledby="reader-dialog-title"
-    >
+    <dialog ref={dialogRef} className="reader-dialog" aria-labelledby="reader-dialog-title">
       {target && (
         <>
           <div className="reader-header">
@@ -102,22 +82,17 @@ export function ReaderDialog({ target, onClose }: ReaderDialogProps) {
             </div>
 
             <div className="reader-controls">
-              <a
-                className="btn compact"
-                href={target.pdfUrl}
-                download={target.downloadName}
-              >
-                <DownloadSimple size={15} />
-                <span>download pdf</span>
+              <a className="row-action" href={target.pdfUrl} download={target.downloadName}>
+                download pdf ↗
               </a>
               <button
                 type="button"
-                className="icon-btn"
+                className="reader-close"
                 onClick={() => dialogRef.current?.close()}
                 aria-label="Close reader"
                 autoFocus
               >
-                <X size={16} weight="bold" />
+                ×
               </button>
             </div>
           </div>
@@ -132,7 +107,7 @@ export function ReaderDialog({ target, onClose }: ReaderDialogProps) {
                       <button
                         key={`${bm.label}-${bm.page}`}
                         type="button"
-                        className={`reader-bm-btn${active ? ' active' : ''}`}
+                        className={`bm-btn${active ? ' active' : ''}`}
                         onClick={() => setPage(bm.page)}
                       >
                         {bm.label}
@@ -154,43 +129,33 @@ export function ReaderDialog({ target, onClose }: ReaderDialogProps) {
                 <div className="page-nav">
                   <button
                     type="button"
-                    className="icon-btn"
+                    className="step-btn"
                     disabled={page <= 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                     aria-label="Previous page"
                   >
-                    <ArrowLeft size={14} />
+                    ←
                   </button>
                   <span>
                     page {page} / {target.totalPages}
                   </span>
                   <button
                     type="button"
-                    className="icon-btn"
+                    className="step-btn"
                     disabled={page >= target.totalPages}
                     onClick={() => setPage((p) => Math.min(target.totalPages, p + 1))}
                     aria-label="Next page"
                   >
-                    <ArrowRight size={14} />
+                    →
                   </button>
                 </div>
 
-                <div className="copy-wrap">
-                  <span
-                    className={`copy-status${copyStatus ? ' visible' : ''}`}
-                    role="status"
-                  >
+                <div className="copy-group">
+                  <span className={`copy-status${copyStatus ? ' visible' : ''}`} role="status">
                     {copyStatus}
                   </span>
-                  <button
-                    type="button"
-                    className="btn compact"
-                    onClick={() =>
-                      triggerCopy(currentOcr?.text ?? '', 'page', 'Copied')
-                    }
-                  >
-                    {copiedMode === 'page' ? <Check size={14} /> : <Copy size={14} />}
-                    <span>copy page</span>
+                  <button type="button" className="row-action" onClick={handleCopyPage}>
+                    copy page
                   </button>
                 </div>
               </div>

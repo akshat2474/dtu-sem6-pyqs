@@ -9,23 +9,30 @@ import type {
 } from './types';
 import { buildFileUrl, fileBaseName } from './utils/format';
 import { searchOcrPages } from './utils/search';
-import { Navbar } from './components/Navbar';
-import { Hero } from './components/Hero';
-import { SearchPanel } from './components/SearchPanel';
-import { SubjectTabs } from './components/SubjectTabs';
-import { SubjectSection } from './components/SubjectSection';
+import { DirectorySection } from './components/DirectorySection';
+import { MissingSection } from './components/MissingSection';
+import { SearchResults } from './components/SearchPanel';
 import { ReaderDialog } from './components/ReaderDialog';
-import { GapsSection } from './components/GapsSection';
-import { Footer } from './components/Footer';
+
+type ThemeMode = 'dark' | 'paper';
 
 export function App() {
   const [catalog, setCatalog] = useState<ArchiveCatalog | null>(null);
   const [ocrIndex, setOcrIndex] = useState<OcrPageEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [activeSubject, setActiveSubject] = useState('ALL');
   const [query, setQuery] = useState('');
+  const [activeRail, setActiveRail] = useState('CS304n');
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    const saved = window.localStorage.getItem('pyqs-theme');
+    return saved === 'paper' ? 'paper' : 'dark';
+  });
   const [readerTarget, setReaderTarget] = useState<ReaderTarget | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme === 'paper' ? 'paper' : '';
+    window.localStorage.setItem('pyqs-theme', theme);
+  }, [theme]);
 
   useEffect(() => {
     Promise.all([
@@ -57,10 +64,7 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [readerTarget]);
 
-  const searchHits = useMemo(
-    () => searchOcrPages(ocrIndex, query, activeSubject),
-    [ocrIndex, query, activeSubject]
-  );
+  const searchHits = useMemo(() => searchOcrPages(ocrIndex, query, 'ALL', 30), [ocrIndex, query]);
 
   const openBundleReader = useCallback(
     (bundle: CombinedBundle, startPage = 1) => {
@@ -116,9 +120,7 @@ export function App() {
     (file: IndividualFile) => {
       if (!catalog) return;
       const bundle = catalog.bundles.find((b) => b.bundleId === file.bundleId);
-      if (bundle) {
-        openBundleReader(bundle, file.startPageInBundle ?? 1);
-      }
+      if (bundle) openBundleReader(bundle, file.startPageInBundle ?? 1);
     },
     [catalog, openBundleReader]
   );
@@ -132,80 +134,126 @@ export function App() {
         return;
       }
       const bundle = catalog.bundles.find((b) => b.bundleId === hit.entry.bundleId);
-      if (bundle) {
-        openBundleReader(bundle, hit.entry.pageInPdf);
-      }
+      if (bundle) openBundleReader(bundle, hit.entry.pageInPdf);
     },
     [catalog, openBundleReader, openSolutionReader]
   );
 
-  const focusSearch = useCallback(() => {
-    document.getElementById('archive')?.scrollIntoView({ behavior: 'smooth' });
-    window.setTimeout(() => searchInputRef.current?.focus(), 250);
-  }, []);
-
-  const pickSubject = useCallback((code: string) => {
-    setActiveSubject(code);
-    document.getElementById('archive')?.scrollIntoView({ behavior: 'smooth' });
-  }, []);
-
   if (error) {
     return (
-      <main className="wrap" style={{ padding: '64px 24px' }}>
-        <h1 style={{ color: '#fff' }}>Unable to load exam catalog</h1>
-        <p>{error}</p>
+      <main className="site-shell">
+        <h1>Unable to load exam catalog</h1>
+        <p className="hero-lede">{error}</p>
       </main>
     );
   }
 
   if (!catalog) {
     return (
-      <main className="wrap" style={{ padding: '80px 24px', textAlign: 'center' }}>
-        <p className="mono">Loading 86 verified PDFs and OCR search index…</p>
+      <main className="site-shell">
+        <p className="mono" style={{ color: 'var(--faint)' }}>
+          loading 86 verified pdfs…
+        </p>
       </main>
     );
   }
 
-  const visibleSubjects = catalog.subjects.filter((s) => {
-    if (s.verifiedPaperCount === 0) return false;
-    return activeSubject === 'ALL' || s.code === activeSubject;
-  });
+  const availableSubjects = catalog.subjects.filter((s) => s.verifiedPaperCount > 0);
+  const isSearching = query.trim().length >= 2;
 
   return (
-    <>
-      <Navbar onBrowse={() => document.getElementById('archive')?.scrollIntoView({ behavior: 'smooth' })} />
+    <div className="site-shell">
+      <header className="topbar">
+        <div className="topbar-left">
+          <span>dtu · b.tech cs · sem 6</span>
+        </div>
+        <div className="topbar-right">
+          <span>pdfs [ {catalog.totals.totalVerifiedPdfs} ]</span>
+          <span className="topbar-hide-sm">ocr [ {catalog.totals.totalOcrPages} pp ]</span>
+          <a className="topbar-link topbar-hide-sm" href="#missing">
+            missing
+          </a>
+          <button
+            type="button"
+            className="theme-toggle"
+            onClick={() => setTheme((t) => (t === 'dark' ? 'paper' : 'dark'))}
+          >
+            theme: {theme}
+          </button>
+        </div>
+      </header>
 
-      <main>
-        <Hero
-          totals={catalog.totals}
-          subjects={catalog.subjects}
-          onPickSubject={pickSubject}
-          onFocusSearch={focusSearch}
-        />
+      <section className="hero" aria-labelledby="hero-title">
+        <p className="eyebrow">even semester · may 2027</p>
+        <h1 id="hero-title">sem 6 pyqs</h1>
+        <p className="hero-lede">
+          A quiet, OCR-searchable archive of DTU 6th semester papers bundled strictly by subject
+          code, with copyable question text and dedicated management solutions.
+        </p>
 
-        <section id="archive" className="stage-wrap" aria-label="Exam papers archive">
-          <div className="stage-frame">
-            <div className="stage-top">
-              <SearchPanel
-                query={query}
-                onQueryChange={setQuery}
-                inputRef={searchInputRef}
-                hits={searchHits}
-                totalIndexPages={ocrIndex.length}
-                onOpenHit={openSearchHit}
-              />
+        <div className="search-bar">
+          <input
+            ref={searchInputRef}
+            type="search"
+            className="search-input"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={`Search ${ocrIndex.length} OCR pages (Apriori, Bayesian, Fayol, Lagrange)…`}
+            aria-label="Search OCR text across all papers and solutions"
+          />
+          <span className="search-shortcut">
+            {query ? (
+              <button
+                type="button"
+                className="clear-text-btn"
+                onClick={() => setQuery('')}
+              >
+                clear
+              </button>
+            ) : (
+              <kbd className="keycap">/</kbd>
+            )}
+          </span>
+        </div>
+      </section>
 
-              <SubjectTabs
-                subjects={catalog.subjects}
-                activeCode={activeSubject}
-                totalPapers={catalog.totals.totalVerifiedPdfs}
-                onSelect={setActiveSubject}
-              />
-            </div>
+      <div id="directory" className="directory-layout">
+        <aside className="category-rail" aria-label="Subjects">
+          {availableSubjects.map((s) => (
+            <a
+              key={s.code}
+              href={`#${s.code}`}
+              className={`rail-link${activeRail === s.code ? ' active' : ''}`}
+              onClick={() => {
+                setQuery('');
+                setActiveRail(s.code);
+              }}
+            >
+              <span>{s.code}</span>
+              <small>{s.verifiedPaperCount + s.verifiedSolutionCount}</small>
+            </a>
+          ))}
+          <div className="rail-divider" aria-hidden="true" />
+          <a
+            href="#missing"
+            className={`rail-link${activeRail === 'missing' ? ' active' : ''}`}
+            onClick={() => {
+              setQuery('');
+              setActiveRail('missing');
+            }}
+          >
+            <span>Missing</span>
+            <small>2</small>
+          </a>
+        </aside>
 
-            <div className="subject-stack" role="tabpanel">
-              {visibleSubjects.map((subj) => (
-                <SubjectSection
+        <main className="directory">
+          {isSearching ? (
+            <SearchResults query={query} hits={searchHits} onOpenHit={openSearchHit} />
+          ) : (
+            <>
+              {availableSubjects.map((subj) => (
+                <DirectorySection
                   key={subj.code}
                   subject={subj}
                   bundles={catalog.bundles.filter((b) => b.subjectCode === subj.code)}
@@ -215,16 +263,35 @@ export function App() {
                   onOpenSolution={openSolutionReader}
                 />
               ))}
-            </div>
-          </div>
-        </section>
+              <MissingSection catalog={catalog} />
+            </>
+          )}
+        </main>
+      </div>
 
-        <GapsSection catalog={catalog} />
-      </main>
-
-      <Footer catalog={catalog} />
+      <footer className="foot">
+        <span>
+          dtu b.tech cs · {catalog.totals.combinedBundles} per-code ocr bundles ·{' '}
+          {catalog.totals.verifiedSolutions} dedicated solution pdf
+        </span>
+        <div className="foot-links">
+          <a href="https://dtech2021.vercel.app/" target="_blank" rel="noreferrer">
+            dtech2021
+          </a>
+          <a
+            href="http://14.139.251.106:8080/jspui/handle/repository/21382"
+            target="_blank"
+            rel="noreferrer"
+          >
+            dtu dspace
+          </a>
+          <a href="https://swayam-quiz.vercel.app/" target="_blank" rel="noreferrer">
+            swayam
+          </a>
+        </div>
+      </footer>
 
       <ReaderDialog target={readerTarget} onClose={() => setReaderTarget(null)} />
-    </>
+    </div>
   );
 }
