@@ -1,0 +1,6 @@
+.DS_Store
+.vercel
+site/node_modules
+site/dist
+site/public/files
+*.log
